@@ -11,6 +11,7 @@ from plugins.duckhunt.main import DuckHuntGame
 from plugins.gifty_santa.main import GiftySanta
 from plugins.hallucinater.main import Hallucinater
 from plugins.icon_flipper.main import IconFlipper
+from plugins.local_banner_randomizer.main import LocalBannerRandomizer
 from plugins.message_statistics_tracker.main import MessageStatisticsTracker
 from plugins.reaction_tracker.main import ReactionTracker
 from plugins.repost_watcher.main import RepostWatcher
@@ -55,6 +56,7 @@ repost_watcher = RepostWatcher(client, config)
 user_message_responder = UserMessageResponder(client, config)
 voice_announcer = VoiceAnnouncer(client, config)
 banner_randomizer = BannerRandomizer(client, config)
+local_banner_randomizer = LocalBannerRandomizer(client, config)
 icon_flipper = IconFlipper(client, config)
 reaction_tracker = ReactionTracker(client, config)
 whos_that_monster = WhosThatMonster(client, config)
@@ -79,6 +81,7 @@ async def on_ready():
     user_message_responder.on_ready()
     voice_announcer.on_ready()
     banner_randomizer.on_ready()
+    local_banner_randomizer.on_ready()
     icon_flipper.on_ready()
     reaction_tracker.on_ready()
     message_stats_tracker.on_ready()
@@ -107,6 +110,7 @@ async def on_message(message: discord.Message):
     await repost_watcher.on_message(message)
     await user_message_responder.on_message(message)
     await banner_randomizer.on_message(message)
+    await local_banner_randomizer.on_message(message)
     await reaction_tracker.on_message(message)
     await activity_tracker.on_message(message)
     await hallucinater.on_message(message)
