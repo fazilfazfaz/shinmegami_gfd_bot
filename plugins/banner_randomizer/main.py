@@ -32,25 +32,28 @@ class BannerRandomizer(BasePlugin):
     def on_ready(self):
         if self.is_ready():
             return
-        if 'BANNER_SOURCE_CHANNEL' in self.config:
-            self.banner_source_channel = self.client.get_channel(int(self.config['BANNER_SOURCE_CHANNEL']))
-        else:
+        # dotenv gives '' for `KEY=`, so check for a non-empty value rather than key presence.
+        if not self.config.get('BANNER_SOURCE_CHANNEL'):
             return
-        if 'BANNER_FROM_EPOCH' in self.config:
-            self.banner_from_epoch = int(self.config['BANNER_FROM_EPOCH'])
-        else:
+        self.banner_source_channel = self.client.get_channel(int(self.config['BANNER_SOURCE_CHANNEL']))
+        if self.banner_source_channel is None:
+            logger.error('BANNER_SOURCE_CHANNEL ' + self.config['BANNER_SOURCE_CHANNEL'] + ' was not found')
             return
-        if 'BANNER_UPDATE_FREQUENCY' in self.config:
+        if not self.config.get('BANNER_FROM_EPOCH'):
+            return
+        self.banner_from_epoch = int(self.config['BANNER_FROM_EPOCH'])
+        if self.config.get('BANNER_UPDATE_FREQUENCY'):
             self.banner_update_frequency = int(self.config['BANNER_UPDATE_FREQUENCY'])
-        if 'BANNER_BANNED_MESSAGE_AUTHORS' in self.config:
-            self.banned_message_author_ids = set(
-                map(
-                    lambda x: int(x), self.config['BANNER_BANNED_MESSAGE_AUTHORS'].split(',')
-                )
-            )
+        if self.config.get('BANNER_BANNED_MESSAGE_AUTHORS'):
+            self.banned_message_author_ids = {
+                int(author_id) for author_id in self.config['BANNER_BANNED_MESSAGE_AUTHORS'].split(',')
+                if author_id.strip()
+            }
         self.start_runner()
 
     async def on_message(self, message: discord.Message):
+        if self.run_task is None:
+            return
         message_content_lower = message.content.lower()
         if message_content_lower == '.banner':
             if self.last_banner_message is None:
@@ -65,7 +68,8 @@ class BannerRandomizer(BasePlugin):
             self.last_banned_message = self.last_banner_message
             self.last_ban_time = time.time()
             logger.info("Banned banner message " + str(self.last_banner_message.id))
-            self.banner_history.pop(0)
+            if self.banner_history:
+                self.banner_history.pop(0)
             self.restart_runner()
             await message.reply(
                 f'Got it, banning ||{self.last_banner_message.jump_url}|| forever',
@@ -96,6 +100,9 @@ class BannerRandomizer(BasePlugin):
             self.restart_runner()
             await message.reply('I\'ve jazzed it up 🎲')
         elif 'banner?' in message_content_lower:
+            if self.last_banner_message is None:
+                await message.reply('There is no banner right now')
+                return
             await message.reply(f'The banner is {self.last_banner_message.jump_url}')
         elif 'banners?' in message_content_lower:
             message_parts = ['These are the last 5 banners:']
@@ -112,22 +119,20 @@ class BannerRandomizer(BasePlugin):
                     continue
                 if message.author.id in self.banned_message_author_ids:
                     continue
-                filtered_attachments = list(
-                    filter(lambda x: x.content_type.startswith('image'), message.attachments)
-                )
+                # content_type is None when Discord couldn't detect the file type.
+                filtered_attachments = [
+                    attachment for attachment in message.attachments
+                    if attachment.content_type and attachment.content_type.startswith('image')
+                ]
+                if not filtered_attachments:
+                    continue
                 gfd_database_helper.replenish_db()
                 banned_message = BannedBannerMessage.get_by_message_id(message.id)
                 gfd_database_helper.release_db()
                 if banned_message is not None:
                     continue
-                while True:
-                    if len(filtered_attachments) < 1:
-                        break
-                    if len(filtered_attachments) > 1:
-                        attachment_index = random.randrange(0, len(filtered_attachments) - 1)
-                    else:
-                        attachment_index = 0
-                    attachment: discord.Attachment = filtered_attachments.pop(attachment_index)
+                random.shuffle(filtered_attachments)
+                for attachment in filtered_attachments:
                     logger.debug("Setting banner to " + attachment.url)
                     try:
                         await self.client.guilds[0].edit(banner=await attachment.read())
